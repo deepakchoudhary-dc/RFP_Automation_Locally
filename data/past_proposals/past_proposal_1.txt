@@ -1,0 +1,3 @@
+Security Architecture:
+Our security model uses AES-256 encryption for all data-at-rest. The vector database runs on-premise on local ChromaDB storage.
+We do not store or transmit any customer data to third-party cloud APIs.

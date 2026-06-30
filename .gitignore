@@ -1,0 +1,18 @@
+# Python cache files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Local vector database storage
+local_vector_db/
+
+# User data directories
+output/
+
+# Instruction markdown files to ignore
+project.md
+gemini.md
+testing and verify.md
+Prevent-ai-code-slop.md
