@@ -32,8 +32,23 @@ The project initializes the following directories on execution if they are not a
 * `input/`: Place your new target RFP document (e.g. `new_rfp.pdf`) here.
 * `output/`: The generated draft responses will be written here as `draft_response.md`.
 
-### 5. Running the Orchestrator
-Execute the workflow orchestrator:
+### 5. Running the Application
+
+You can run the system in two ways:
+
+#### Option A: Interactive Web UI (Streamlit)
+Launch the modern, responsive web dashboard:
+```bash
+streamlit run app.py
+```
+This opens a browser tab with:
+- **System Dashboard**: Showing model statuses and vector database stats.
+- **Knowledge Ingestion**: Upload proposals directly through the browser.
+- **RFP Parser**: Upload, parse, and review questions visually.
+- **Response Builder**: Batch generate responses, edit them live, and download the finished Markdown document.
+
+#### Option B: Command Line (CLI Orchestrator)
+Execute the simple workflow orchestrator script directly:
 ```bash
 python main.py
 ```
@@ -43,3 +58,4 @@ This script will:
 3. Parse `./input/new_rfp.pdf` (or another file in `./input/`) and extract questions.
 4. Generate responses using retrieved context from the database.
 5. Save the output to `./output/draft_response.md`, highlighting low-confidence responses that need review with a `⚠️` flag.
+
