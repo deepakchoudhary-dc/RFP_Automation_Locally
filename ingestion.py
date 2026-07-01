@@ -18,8 +18,8 @@ try:
 except ImportError:
     from langchain_community.vectorstores import Chroma
 
-# Document loaders
-from langchain_community.document_loaders import PyPDFLoader, TextLoader
+# Document loaders fallback
+from langchain_community.document_loaders import TextLoader
 
 class SimpleTokenTextSplitter:
     def __init__(self, chunk_size=500, chunk_overlap=50, encoding_name="cl100k_base"):
@@ -28,7 +28,7 @@ class SimpleTokenTextSplitter:
         try:
             self.encoding = tiktoken.get_encoding(encoding_name)
         except Exception:
-            self.encoding = tiktoken.get_encoding("gpt-2")  # Fallback encoding
+            self.encoding = tiktoken.get_encoding("gpt-2")  # Fallcopy encoding
 
     def split_documents(self, documents: list[Document]) -> list[Document]:
         """Split a list of documents into token-based chunks."""
@@ -76,6 +76,24 @@ class LocalKnowledgeBase:
         """Returns the active vector store instance."""
         return self.db
 
+    def get_all_documents(self) -> list[Document]:
+        """Fetches all documents currently stored in the vector database."""
+        try:
+            results = self.db.get()
+            docs = []
+            ids = results.get("ids", [])
+            texts = results.get("documents", [])
+            metadatas = results.get("metadatas", [])
+            
+            for idx in range(len(ids)):
+                text = texts[idx] if idx < len(texts) else ""
+                meta = metadatas[idx] if idx < len(metadatas) else {}
+                docs.append(Document(page_content=text, metadata=meta))
+            return docs
+        except Exception as e:
+            print(f"Error fetching all documents from db: {e}", file=sys.stderr)
+            return []
+
     def _load_excel(self, file_path: str) -> list[Document]:
         """Loads Excel file using UnstructuredExcelLoader with a robust pandas fallback."""
         try:
@@ -115,13 +133,63 @@ class LocalKnowledgeBase:
                 print(f"Docx2txtLoader fallback failed: {ex}", file=sys.stderr)
                 return []
 
+    def _load_pdf_layout_aware(self, file_path: str) -> list[Document]:
+        """Loads PDF document using layout-aware pdfplumber table extraction, falling back to PyPDFLoader."""
+        try:
+            import pdfplumber
+            docs = []
+            with pdfplumber.open(file_path) as pdf:
+                for page_num, page in enumerate(pdf.pages):
+                    page_text = page.extract_text() or ""
+                    
+                    # Extract tables layout-accurately
+                    tables = page.extract_tables()
+                    if tables:
+                        table_markdowns = []
+                        for table in tables:
+                            if not table:
+                                continue
+                            # Clean empty rows
+                            cleaned = [[str(cell or "").strip() for cell in row] for row in table if any(row)]
+                            if not cleaned:
+                                continue
+                            
+                            # Formulate markdown representation
+                            headers = cleaned[0]
+                            rows = cleaned[1:]
+                            
+                            md = "| " + " | ".join(headers) + " |\n"
+                            md += "| " + " | ".join(["---"] * len(headers)) + " |\n"
+                            for row in rows:
+                                if len(row) < len(headers):
+                                    row += [""] * (len(headers) - len(row))
+                                md += "| " + " | ".join(row[:len(headers)]) + " |\n"
+                            
+                            table_markdowns.append(md)
+                        
+                        if table_markdowns:
+                            page_text += "\n\n### Extracted Tables:\n" + "\n\n".join(table_markdowns)
+
+                    metadata = {"source": file_path, "page": page_num + 1}
+                    docs.append(Document(page_content=page_text, metadata=metadata))
+            return docs
+        except Exception as e:
+            print(f"pdfplumber layout-aware parser failed for {file_path}: {e}", file=sys.stderr)
+            print("Falling back to standard PyPDFLoader...")
+            try:
+                from langchain_community.document_loaders import PyPDFLoader
+                loader = PyPDFLoader(file_path)
+                return loader.load()
+            except Exception as ex:
+                print(f"PyPDFLoader fallback failed: {ex}", file=sys.stderr)
+                return []
+
     def load_document(self, file_path: str) -> list[Document]:
         """Load single document based on extension."""
         ext = os.path.splitext(file_path)[1].lower()
         try:
             if ext == '.pdf':
-                loader = PyPDFLoader(file_path)
-                return loader.load()
+                return self._load_pdf_layout_aware(file_path)
             elif ext in ('.docx', '.doc'):
                 return self._load_docx(file_path)
             elif ext in ('.xlsx', '.xls'):
